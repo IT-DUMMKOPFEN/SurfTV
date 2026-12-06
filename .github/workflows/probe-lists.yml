@@ -6,22 +6,28 @@ jobs:
     steps:
       - name: Probe
         run: |
-          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+          cat > /tmp/one.sh <<'SH'
+          u="$1"; UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+          f=$(mktemp)
+          code=$(curl -sSL -m 40 -A "$UA" -o $f -w "%{http_code}" "$u" 2>/dev/null)
+          n=$(grep -c '^#EXTINF' $f); 
+          out="=== $u -> $code, $n ch"
+          if [ "$code" = 200 ] && [ "$n" -gt 1 ]; then
+            out="$out
+            $(grep -m1 '^#EXTINF' $f | cut -c1-200)"
+            ok=0; tot=0
+            for s in $(grep '^http' $f | head -40 | shuf -n 4); do
+              tot=$((tot+1)); r=$(curl -sSL -m 6 -A "$UA" -o /dev/null -w '%{http_code}' "$s" 2>/dev/null); [ "$r" = 200 ] && ok=$((ok+1))
+            done
+            out="$out
+            sample ok: $ok/$tot"
+          fi
+          echo "$out"
+          SH
+          chmod +x /tmp/one.sh
           B=https://www.apsattv.com
           L=""
           for c in ar at au be br ca ch cl co de dk es fi fr gb ie in it jp kr lu mx nl no nz pe pt sg se us; do L="$L $B/${c}lg.m3u"; done
           for c in de at ch gb fr it es in br ph sg th ca mx kr au nz usa us; do L="$L $B/ssung${c}.m3u"; done
           for f in rok tubi vidaa zeasn tclplus freetv klowd distro_fixed xumo tcl vizio localnow distro tablo; do L="$L $B/$f.m3u"; done
-          for u in $L; do
-            code=$(curl -sSL -m 40 -A "$UA" -o /tmp/l -w "%{http_code}" "$u" 2>/dev/null || echo ERR)
-            n=$(grep -c '^#EXTINF' /tmp/l 2>/dev/null); n=${n:-0}
-            echo "=== $u -> $code, $n ch"
-            if [ "$code" = 200 ] && [ "$n" -gt 1 ]; then
-              grep -m1 '^#EXTINF' /tmp/l | cut -c1-220
-              ok=0; tot=0
-              for s in $(grep -v '^#' /tmp/l | grep '^http' | shuf -n 6 --random-source=/tmp/l); do
-                tot=$((tot+1)); r=$(curl -sSL -m 12 -A "$UA" -o /dev/null -w '%{http_code}' "$s" 2>/dev/null); [ "$r" = 200 ] && ok=$((ok+1))
-              done
-              echo "  sample streams ok: $ok/$tot"
-            fi
-          done
+          echo $L | tr ' ' '\n' | xargs -P 12 -I{} /tmp/one.sh {}
