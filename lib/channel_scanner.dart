@@ -359,6 +359,47 @@ class ChannelScanner {
   }
 
   // ===================================================================
+  // Favorites check: which channels of My Channels do not answer?
+  // ===================================================================
+
+  /// Returns the channels of [list] that do not answer. Every channel that
+  /// fails is tried a second time a few seconds later, so a short hiccup
+  /// does not count. Channels that only answer with "blocked" (VPN) are not
+  /// counted as broken. [onProgress] gets (checked, total).
+  Future<List<Channel>> findDead(List<Channel> list,
+      {void Function(int checked, int total)? onProgress}) async {
+    final timing = _Timing.of(TestMode.intensive);
+    final client = HttpClient()
+      ..connectionTimeout = timing.connect
+      ..idleTimeout = const Duration(seconds: 2);
+    final dead = <Channel>[];
+    var next = 0;
+    var checked = 0;
+    Future<void> worker() async {
+      while (!_cancelled) {
+        final i = next++;
+        if (i >= list.length) return;
+        final c = list[i];
+        var r = await _check(client, c, timing);
+        if (r == _Result.dead && !_cancelled) {
+          await Future<void>.delayed(const Duration(seconds: 3));
+          r = await _check(client, c, timing);
+        }
+        if (r == _Result.dead && !_cancelled) dead.add(c);
+        checked++;
+        onProgress?.call(checked, list.length);
+      }
+    }
+
+    await Future.wait(List.generate(4, (_) => worker()));
+    client.close(force: true);
+    // Keep the order of the list.
+    final order = {for (var i = 0; i < list.length; i++) list[i].url: i};
+    dead.sort((a, b) => order[a.url]!.compareTo(order[b.url]!));
+    return dead;
+  }
+
+  // ===================================================================
 
   ChannelDb _db(List<Channel> channels) => ChannelDb(
         channels: channels,

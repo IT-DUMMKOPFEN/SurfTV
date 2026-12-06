@@ -7,11 +7,11 @@ jobs:
       - name: Probe
         run: |
           UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
-          for u in uslg delg gblg vidaa rok vizio klowd freetv; do
+          for u in uslg delg gblg frlg vidaa vizio xumo tclplus tcl tablo zeasn; do
             curl -sSL -m 40 -A "$UA" -o /tmp/l https://www.apsattv.com/$u.m3u
             echo "=== $u"
             grep '^http' /tmp/l | awk 'NR%25==3' | head -8 | while read s; do
-              r=$(curl -sS -m 10 -A "$UA" -o /tmp/b -w '%{http_code} %{num_redirects}' -L "$s" 2>&1 | tail -c 80)
-              echo "$r $(head -c 40 /tmp/b | tr -c '[:print:]' ' ') <- $(echo $s | cut -c1-110)"
+              r=$(curl -g -sS -m 10 -A "$UA" -o /tmp/b -w '%{http_code} %{num_redirects}' -L "$s" 2>&1 | tail -c 80)
+              echo "$r $(head -c 40 /tmp/b 2>/dev/null | tr -c '[:print:]' ' ') <- $(echo $s | cut -c1-110)"
             done
           done

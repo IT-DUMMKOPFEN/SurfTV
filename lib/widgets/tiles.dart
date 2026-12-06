@@ -42,6 +42,7 @@ class _ChannelTileState extends State<ChannelTile> {
     final s = widget.state;
     final scheme = Theme.of(context).colorScheme;
     final current = s.current?.url == c.url;
+    final problem = s.isProblem(c);
     final logo = c.logo;
 
     return MouseRegion(
@@ -59,8 +60,10 @@ class _ChannelTileState extends State<ChannelTile> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
             side: BorderSide(
-              color: current ? kAccent : Colors.transparent,
-              width: 3,
+              color: current
+                  ? kAccent
+                  : (problem ? Colors.orange : Colors.transparent),
+              width: current ? 3 : 2,
             ),
           ),
           clipBehavior: Clip.antiAlias,
@@ -120,6 +123,8 @@ class _ChannelTileState extends State<ChannelTile> {
               ),
               if (c.needsVpn)
                 const Positioned(right: 6, bottom: 6, child: VpnBadge()),
+              if (problem)
+                Positioned(left: 4, top: 4, child: ProblemBadge(state: s, channel: c)),
               if (widget.showFavorite)
                 Positioned(
                   right: 4,
@@ -491,5 +496,38 @@ class _TileGridState extends State<TileGrid> {
         itemBuilder: widget.itemBuilder,
       );
     });
+  }
+}
+
+/// Orange "!" on a channel of My Channels that did not answer in the last
+/// check. Tap: remove the mark (or remove the channel).
+class ProblemBadge extends StatelessWidget {
+  const ProblemBadge({super.key, required this.state, required this.channel});
+  final AppState state;
+  final Channel channel;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<int>(
+      tooltip: 'Problem: did not answer in the last check',
+      padding: EdgeInsets.zero,
+      onSelected: (v) {
+        if (v == 0) state.clearProblem(channel);
+        if (v == 1) state.removeMyChannels([channel]);
+      },
+      itemBuilder: (_) => const [
+        PopupMenuItem(
+            enabled: false,
+            child: Text('Did not answer in the last check')),
+        PopupMenuItem(value: 0, child: Text('Remove the mark')),
+        PopupMenuItem(value: 1, child: Text('Remove from My Channels')),
+      ],
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: const BoxDecoration(
+            color: Colors.orange, shape: BoxShape.circle),
+        child: const Icon(Icons.priority_high, size: 16, color: Colors.white),
+      ),
+    );
   }
 }

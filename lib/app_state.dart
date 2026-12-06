@@ -77,6 +77,8 @@ class AppState extends ChangeNotifier {
           playStatus = null;
           firstFrameSeen = true;
           _watchdog?.cancel();
+          final c = current;
+          if (c != null && problemUrls.remove(c.url)) _saveProblems();
         }
         notifyListeners();
       }),
@@ -241,6 +243,10 @@ class AppState extends ChangeNotifier {
       bufferEnabled = p.getBool('bufferEnabled') ?? true;
       stallDetection = p.getBool('stallDetection') ?? false;
       hardwareDecoding = p.getBool('hardwareDecoding') ?? false;
+      problemUrls = (p.getStringList('problemChannels') ?? const []).toSet();
+      autoCheckMy = p.getBool('autoCheckMy') ?? true;
+      final fc = p.getString('myChecked');
+      myChecked = fc == null ? null : DateTime.tryParse(fc);
       final qp = p.getString('qualities');
       if (qp != null) {
         _qualityPrefs = (jsonDecode(qp) as Map).cast<String, String>();
@@ -310,6 +316,13 @@ class AppState extends ChangeNotifier {
       if (epg.isNotEmpty) notifyListeners();
     });
     unawaited(refreshEpg());
+    // Check My Channels in the background (once a day, a bit after start).
+    if (autoCheckMy &&
+        (myChecked == null ||
+            DateTime.now().difference(myChecked!) > const Duration(hours: 20))) {
+      _autoCheckTimer = Timer(
+          const Duration(seconds: 25), () => checkMyChannels(auto: true));
+    }
 
     final last = _prefs?.getString('lastChannel');
     final i = last == null ? -1 : indexOfUrl(last);
@@ -598,6 +611,8 @@ class AppState extends ChangeNotifier {
     _watchdog?.cancel();
     _stallTimer?.cancel();
     _scanner?.cancel();
+    _myChecker?.cancel();
+    _autoCheckTimer?.cancel();
     for (final s in _subs) {
       await s.cancel();
     }
@@ -955,6 +970,113 @@ class AppState extends ChangeNotifier {
 
   bool isMyChannel(Channel c) => myChannels.contains(c.url);
 
+  // ================= Check My Channels (do the favorites still work?) =================
+
+  /// Channels of My Channels marked as "problem" (did not answer).
+  Set<String> problemUrls = {};
+
+  bool isProblem(Channel c) => problemUrls.contains(c.url);
+
+  /// Check My Channels automatically (once a day after the start).
+  bool autoCheckMy = true;
+  DateTime? myChecked;
+  Timer? _autoCheckTimer;
+
+  /// Running check: (checked, total), null = no check running.
+  (int, int)? myCheckProgress;
+  bool get myCheckRunning => myCheckProgress != null;
+
+  /// Result of the last check, for the message: channels that do not
+  /// answer, and whether the user started the check by hand.
+  List<Channel> myDead = [];
+  bool myCheckManual = false;
+  final ValueNotifier<int> myCheckDone = ValueNotifier(0);
+  ChannelScanner? _myChecker;
+
+  void setAutoCheckMy(bool v) {
+    autoCheckMy = v;
+    _prefs?.setBool('autoCheckMy', v);
+    notifyListeners();
+  }
+
+  /// Tests all channels in My Channels. When channels do not answer, the UI
+  /// shows a message (remove them or mark them as problem). Channels that
+  /// work again lose their problem mark.
+  Future<void> checkMyChannels({bool auto = false}) async {
+    if (_myChecker != null || _shutDown) return;
+    final playing = current;
+    final list = [
+      for (final c in myChannelList)
+        // The channel on screen works - no need to test it.
+        if (!(playing?.url == c.url && (videoWidth ?? 0) > 0)) c,
+    ];
+    if (list.isEmpty && auto) return;
+    final checker = ChannelScanner(mode: TestMode.intensive);
+    _myChecker = checker;
+    myCheckProgress = (0, list.length);
+    notifyListeners();
+    List<Channel> dead = [];
+    try {
+      dead = await checker.findDead(list, onProgress: (n, total) {
+        myCheckProgress = (n, total);
+        notifyListeners();
+      });
+    } catch (e) {
+      debugPrint('SlaxxTV: check of My Channels failed: $e');
+    }
+    _myChecker = null;
+    myCheckProgress = null;
+    if (checker.cancelled || _shutDown) {
+      notifyListeners();
+      return;
+    }
+    myChecked = DateTime.now();
+    _prefs?.setString('myChecked', myChecked!.toIso8601String());
+    // Working again: remove the problem mark.
+    final deadUrls = {for (final c in dead) c.url};
+    final before = problemUrls.length;
+    problemUrls.removeWhere((u) => !deadUrls.contains(u) && myChannels.contains(u));
+    if (problemUrls.length != before) _saveProblems();
+    // Message only for channels not marked yet (automatic check) - or for
+    // all broken ones (check started by hand).
+    myDead = auto ? dead.where((c) => !problemUrls.contains(c.url)).toList() : dead;
+    myCheckManual = !auto;
+    notifyListeners();
+    if (myDead.isNotEmpty || !auto) myCheckDone.value++;
+  }
+
+  void stopMyCheck() {
+    _myChecker?.cancel();
+    notifyListeners();
+  }
+
+  /// Removes [list] from My Channels.
+  void removeMyChannels(List<Channel> list) {
+    final urls = {for (final c in list) c.url};
+    myChannels.removeWhere(urls.contains);
+    problemUrls.removeWhere(urls.contains);
+    _prefs?.setStringList('myChannels', myChannels);
+    _saveProblems();
+    notifyListeners();
+  }
+
+  /// Marks [list] as "problem" in My Channels.
+  void markProblems(List<Channel> list) {
+    problemUrls.addAll(list.map((c) => c.url));
+    _saveProblems();
+    notifyListeners();
+  }
+
+  void clearProblem(Channel c) {
+    if (problemUrls.remove(c.url)) {
+      _saveProblems();
+      notifyListeners();
+    }
+  }
+
+  void _saveProblems() =>
+      _prefs?.setStringList('problemChannels', problemUrls.toList());
+
   void toggleMyChannel(Channel c) {
     final added = !myChannels.remove(c.url);
     if (added) myChannels.add(c.url);
@@ -1228,6 +1350,7 @@ class AppState extends ChangeNotifier {
     _epgDebounce?.cancel();
     jobProgress.dispose();
     updateDone.dispose();
+    myCheckDone.dispose();
     if (!_shutDown) {
       for (final s in _subs) {
         s.cancel();

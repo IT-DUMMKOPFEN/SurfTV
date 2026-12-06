@@ -5,7 +5,7 @@ import '../models.dart';
 import 'epg_view.dart';
 import 'flag.dart';
 
-const appVersion = '1.1';
+const appVersion = '1.2';
 
 /// Info window (also shown when the app starts).
 /// [onUpdate] shows an "Update channel list" link at the bottom left.
@@ -193,6 +193,13 @@ Future<void> showHelp(BuildContext context) {
               h('Stall detection'),
               p('When switched on in the settings, a stream whose picture '
                   'stands still for 10 seconds is restarted automatically.'),
+              h('Check My Channels'),
+              p('SlaxxTV tests your favorites once a day a little after the '
+                  'start (can be switched off in the settings), or when you '
+                  'press "Check" on the My Channels page. Channels that do not '
+                  'answer are reported: you can remove them from My Channels '
+                  'or mark them as a problem (orange "!"). The mark goes away '
+                  'by itself as soon as the channel works again.'),
               h('Hardware decoding'),
               p('Settings > Hardware decoding (off by default) lets the '
                   'graphics chip decode the video. This saves power and '
@@ -339,6 +346,30 @@ Future<void> showSettings(
                       onSelectionChanged: (v) => state.setVpnFilter(v.first),
                     ),
                   ),
+                ),
+                SwitchListTile(
+                  secondary: const Icon(Icons.health_and_safety_outlined),
+                  title: const Text('Check My Channels'),
+                  subtitle: const Text('Once a day after the start: test '
+                      'whether your favorites still work and report the '
+                      'ones that do not'),
+                  value: state.autoCheckMy,
+                  onChanged: state.setAutoCheckMy,
+                ),
+                ListTile(
+                  contentPadding: const EdgeInsets.only(left: 72, right: 16),
+                  title: Text(state.myCheckRunning
+                      ? 'Checking ${state.myCheckProgress!.$1} of ${state.myCheckProgress!.$2}...'
+                      : 'Check My Channels now'),
+                  trailing: state.myCheckRunning
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.play_arrow),
+                  onTap: state.myCheckRunning || state.myChannels.isEmpty
+                      ? null
+                      : () => state.checkMyChannels(),
                 ),
                 ListTile(
                   leading: const Icon(Icons.flag_outlined),
@@ -807,6 +838,91 @@ Future<void> showCountryPicker(BuildContext context, AppState state) {
           ],
         );
       },
+    ),
+  );
+}
+
+/// Result of the check of My Channels: remove the channels that do not
+/// answer, or mark them as problem.
+Future<void> showMyCheckResult(BuildContext context, AppState state) {
+  final dead = List.of(state.myDead);
+  if (dead.isEmpty) {
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(children: [
+          Icon(Icons.check_circle_outline, color: Colors.green),
+          SizedBox(width: 10),
+          Text('My Channels checked'),
+        ]),
+        content: Text(
+            'All ${state.myChannelList.length} channels in My Channels answer.'),
+        actions: [
+          FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('OK')),
+        ],
+      ),
+    );
+  }
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Row(children: [
+        const Icon(Icons.warning_amber_rounded, color: Colors.orange),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(dead.length == 1
+              ? '1 favorite does not work'
+              : '${dead.length} favorites do not work'),
+        ),
+      ]),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480, maxHeight: 360),
+        child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('These channels in My Channels did not answer '
+                  '(tested twice):'),
+              const SizedBox(height: 8),
+              Flexible(
+                child: ListView(shrinkWrap: true, children: [
+                  for (final c in dead)
+                    ListTile(
+                      dense: true,
+                      leading: FlagIcon(c.countryCode, width: 26),
+                      title: Text(c.name, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(state.countryName(c.countryCode)),
+                    ),
+                ]),
+              ),
+              const SizedBox(height: 8),
+              const Text('Remove them, or keep them marked as problem '
+                  '(they may work again later).'),
+            ]),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Later')),
+        OutlinedButton.icon(
+          onPressed: () {
+            state.markProblems(dead);
+            Navigator.of(ctx).pop();
+          },
+          icon: const Icon(Icons.priority_high),
+          label: const Text('Mark as problem'),
+        ),
+        FilledButton.icon(
+          onPressed: () {
+            state.removeMyChannels(dead);
+            Navigator.of(ctx).pop();
+          },
+          icon: const Icon(Icons.delete_outline),
+          label: const Text('Remove'),
+        ),
+      ],
     ),
   );
 }

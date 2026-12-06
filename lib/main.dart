@@ -108,6 +108,7 @@ class _HomePageState extends State<HomePage> {
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     _lifecycle.dispose();
     s.updateDone.removeListener(_askQuickTest);
+    s.myCheckDone.removeListener(_myCheckResult);
     _focus.dispose();
     super.dispose();
   }
@@ -202,10 +203,18 @@ class _HomePageState extends State<HomePage> {
     _lifecycle; // start listening
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
     s.updateDone.addListener(_askQuickTest);
+    s.myCheckDone.addListener(_myCheckResult);
     // Show the info window when the app starts.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _about();
     });
+  }
+
+  /// Check of My Channels finished: show the result.
+  Future<void> _myCheckResult() async {
+    if (!mounted) return;
+    await showMyCheckResult(context, s);
+    if (mounted) _focus.requestFocus();
   }
 
   /// After an update: offer a quick test to remove channels that do not work.

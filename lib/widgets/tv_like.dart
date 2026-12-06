@@ -955,6 +955,24 @@ class _MyChannelsPage extends StatelessWidget {
             selected: {s.myView},
             onSelectionChanged: (v) => s.setMyView(v.first),
           ),
+          if (s.myCheckRunning)
+            OutlinedButton.icon(
+              onPressed: s.stopMyCheck,
+              icon: const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2)),
+              label: Text(
+                  'Checking ${s.myCheckProgress!.$1}/${s.myCheckProgress!.$2} - stop'),
+            )
+          else
+            OutlinedButton.icon(
+              onPressed: my.isEmpty ? null : () => s.checkMyChannels(),
+              icon: const Icon(Icons.health_and_safety_outlined),
+              label: Text(s.problemUrls.isEmpty
+                  ? 'Check'
+                  : 'Check (${my.where(s.isProblem).length} problems)'),
+            ),
           OutlinedButton.icon(
             onPressed: () => importFavoritesFile(context, s),
             icon: const Icon(Icons.file_download_outlined),
@@ -1066,8 +1084,11 @@ class _SortList extends StatelessWidget {
                 FlagIcon(c.countryCode, width: 28),
               ]),
               title: Text(c.name, overflow: TextOverflow.ellipsis),
-              subtitle: Text(s.countryName(c.countryCode)),
+              subtitle: Text(s.isProblem(c)
+                  ? '${s.countryName(c.countryCode)} - did not answer in the last check'
+                  : s.countryName(c.countryCode)),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (s.isProblem(c)) ProblemBadge(state: s, channel: c),
                 if (c.needsVpn) const VpnBadge(),
                 IconButton(
                   tooltip: 'Watch',
