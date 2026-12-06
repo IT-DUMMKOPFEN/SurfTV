@@ -1,0 +1,29 @@
+name: Probe channel lists
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe
+        run: |
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+          for u in \
+            https://i.mjh.nz/PlutoTV/all.m3u8 https://i.mjh.nz/PlutoTV/de.m3u8 \
+            https://i.mjh.nz/SamsungTVPlus/all.m3u8 https://i.mjh.nz/SamsungTVPlus/de.m3u8 \
+            https://i.mjh.nz/Plex/all.m3u8 https://i.mjh.nz/Roku/all.m3u8 https://i.mjh.nz/PBS/all.m3u8 \
+            https://www.apsattv.com/xumo.m3u https://www.apsattv.com/lg.m3u https://www.apsattv.com/lgus.m3u \
+            https://www.apsattv.com/rakuten.m3u https://www.apsattv.com/distro.m3u https://www.apsattv.com/ssungusa.m3u \
+            https://www.apsattv.com/vizio.m3u https://www.apsattv.com/tcl.m3u https://www.apsattv.com/localnow.m3u \
+            https://www.apsattv.com/redbox.m3u https://www.apsattv.com/tablo.m3u ; do
+            code=$(curl -sSL -m 40 -A "$UA" -o /tmp/l -w "%{http_code}" "$u" || echo ERR)
+            n=$(grep -c '^#EXTINF' /tmp/l 2>/dev/null || echo 0)
+            echo "=== $u -> $code, $n channels"
+            if [ "$n" -gt 0 ]; then
+              grep -m2 '^#EXTINF' /tmp/l | cut -c1-300
+              grep -m2 -v '^#' /tmp/l | grep . | cut -c1-200
+              # first stream: does it answer?
+              s=$(grep -m1 -v '^#' /tmp/l | grep . | head -1)
+              echo "first stream: $(curl -sSL -m 20 -A "$UA" -o /tmp/s -w '%{http_code}' "$s" 2>&1 | tail -c 60) $(head -c 60 /tmp/s | tr '\n' ' ')"
+              grep -o 'tvg-country="[^"]*"\|group-title="[^"]*"' /tmp/l | sort | uniq -c | sort -rn | head -8
+            fi
+          done
