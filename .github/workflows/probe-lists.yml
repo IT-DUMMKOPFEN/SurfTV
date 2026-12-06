@@ -6,28 +6,12 @@ jobs:
     steps:
       - name: Probe
         run: |
-          cat > /tmp/one.sh <<'SH'
-          u="$1"; UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
-          f=$(mktemp)
-          code=$(curl -sSL -m 40 -A "$UA" -o $f -w "%{http_code}" "$u" 2>/dev/null)
-          n=$(grep -c '^#EXTINF' $f); 
-          out="=== $u -> $code, $n ch"
-          if [ "$code" = 200 ] && [ "$n" -gt 1 ]; then
-            out="$out
-            $(grep -m1 '^#EXTINF' $f | cut -c1-200)"
-            ok=0; tot=0
-            for s in $(grep '^http' $f | head -40 | shuf -n 4); do
-              tot=$((tot+1)); r=$(curl -sSL -m 6 -A "$UA" -o /dev/null -w '%{http_code}' "$s" 2>/dev/null); [ "$r" = 200 ] && ok=$((ok+1))
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+          for u in uslg delg gblg vidaa rok vizio klowd freetv; do
+            curl -sSL -m 40 -A "$UA" -o /tmp/l https://www.apsattv.com/$u.m3u
+            echo "=== $u"
+            grep '^http' /tmp/l | awk 'NR%25==3' | head -8 | while read s; do
+              r=$(curl -sS -m 10 -A "$UA" -o /tmp/b -w '%{http_code} %{num_redirects}' -L "$s" 2>&1 | tail -c 80)
+              echo "$r $(head -c 40 /tmp/b | tr -c '[:print:]' ' ') <- $(echo $s | cut -c1-110)"
             done
-            out="$out
-            sample ok: $ok/$tot"
-          fi
-          echo "$out"
-          SH
-          chmod +x /tmp/one.sh
-          B=https://www.apsattv.com
-          L=""
-          for c in ar at au be br ca ch cl co de dk es fi fr gb ie in it jp kr lu mx nl no nz pe pt sg se us; do L="$L $B/${c}lg.m3u"; done
-          for c in de at ch gb fr it es in br ph sg th ca mx kr au nz usa us; do L="$L $B/ssung${c}.m3u"; done
-          for f in rok tubi vidaa zeasn tclplus freetv klowd distro_fixed xumo tcl vizio localnow distro tablo; do L="$L $B/$f.m3u"; done
-          echo $L | tr ' ' '\n' | xargs -P 12 -I{} /tmp/one.sh {}
+          done
