@@ -1,4 +1,4 @@
-# SlaxxTV 1.1
+# SlaxxTV 1.2
 
 Watch free-to-air internet TV channels from all over the world.
 Windows · Linux · macOS · Android
@@ -53,6 +53,7 @@ Every push to `main` is built by GitHub Actions (see the *Actions* tab).
 - Channel search: downloads the public lists and tests every stream, like the channel search on a TV. It shows a live counter with channel name and country. **Stop** keeps the channels found so far.
 - VPN hint: channels marked *geo-blocked* in the lists, or that answered "access denied" during the search
 - VPN filter: **All / No VPN / VPN only**
+- **Check My Channels**: once a day after the start (switchable in the settings) or with **Check** on the My Channels page – favorites that do not answer are reported and can be removed or marked as problem (orange **!**)
 - **Hardware decoding** (settings, off by default): video decoded by the graphics chip
 - **Countries** (settings): click the flags of the countries shown in Discover and Categories – none selected = all
 - Categories: **Movies, Series, Docu, News, Music** – all countries with their channels of that kind
@@ -80,6 +81,7 @@ Every push to `main` is built by GitHub Actions (see the *Actions* tab).
 - Free-TV – https://github.com/Free-TV/IPTV
 - Famelack (ex tv.garden) – https://github.com/famelack/famelack-channels
 - FreetuxTV database – https://database.freetuxtv.net (WebTV, status "Working")
+- FAST lists via https://www.apsattv.com – LG Channels (30 countries), Samsung TV Plus (PH, TH, SG, NZ), Xumo, TCL+, Vizio, Tablo, Local Now, Distro TV, Vidaa
 
 YouTube, Twitch and Dailymotion entries cannot be played and are left out.
 **--own--** holds your own stream addresses and is always on top of the list.

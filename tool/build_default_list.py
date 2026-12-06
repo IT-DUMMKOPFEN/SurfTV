@@ -180,6 +180,91 @@ def freetuxtv():
     return out
 
 
+FAST_BASE = "https://www.apsattv.com"
+FAST_LISTS = [(f"{c}lg", c.upper(), c == "us") for c in
+              "ar at au be br ca ch cl co de dk es fi fr gb ie in it jp kr lu mx nl no nz pe pt sg se us".split()]
+FAST_LISTS += [("ssungph", "PH", False), ("ssungth", "TH", False), ("ssungsg", "SG", False),
+               ("ssungnz", "NZ", False), ("xumo", "US", True), ("tclplus", "US", True),
+               ("vizio", "US", True), ("tablo", "US", True), ("localnow", "US", True),
+               ("distro", "US", True), ("vidaa", None, False)]
+
+CAT_WORDS = {
+    "movies": ["movie", "film", "cinema", "kino", "cine", "action", "western", "thriller", "horror"],
+    "series": ["series", "serien", "drama", "sitcom", "tv shows", "comedy"],
+    "documentary": ["docu", "doku", "history", "nature", "science", "wildlife", "travel", "discovery"],
+    "news": ["news", "nachrichten", "noticias", "info"],
+    "music": ["music", "musik", "música", "hits", "mtv", "radio", "jazz", "concert"],
+}
+
+
+def guess_cats(text):
+    t = text.lower()
+    return [k for k, words in CAT_WORDS.items() if any(w in t for w in words)]
+
+
+def fast_list(file, country, geo):
+    """FAST playlist from apsattv.com (same rules as parseFastM3u in the app)."""
+    out, info, ua, ref = [], None, None, None
+    for line in get(f"{FAST_BASE}/{file}.m3u").splitlines():
+        line = line.strip()
+        if line.startswith("#EXTINF"):
+            info, ua, ref = line, None, None
+            continue
+        if line.startswith("#EXTVLCOPT:http-user-agent="):
+            ua = line[27:].strip()
+            continue
+        if line.startswith("#EXTVLCOPT:http-referrer="):
+            ref = line[25:].strip()
+            continue
+        if not line or line.startswith("#") or not info:
+            continue
+        url, inf, info = line, info, None
+        if not url.startswith("http") or ".mpd" in url.lower():
+            continue
+        q = inf.rfind('",')
+        name = (inf[q + 2:] if q >= 0 else inf[inf.rfind(",") + 1:]).strip()
+        low = name.lower()
+        if "no longer available" in low or "is closed" in low:
+            continue
+        name = re.sub(r"^\d{3,5}\s+", "", name)
+        g = geo
+        if re.search(r"\(geo\)", name, re.I):
+            g = True
+            name = re.sub(r"\s*\(geo\)", "", name, flags=re.I)
+        cc = country
+        m = re.search(r"\s*\(([A-Z]{2})\)\s*$", name)
+        if m:
+            cc = cc or m.group(1)
+            name = name[:m.start()]
+        if cc == "GB":
+            cc = "UK"
+        if not cc or cc == "EU":
+            cc = "XX"
+        name = name.strip() or attr(inf, "tvg-name") or "Unknown"
+        out.append({"n": name, "c": cc, "u": url, "a": attr(inf, "http-user-agent") or ua,
+                    "r": attr(inf, "http-referrer") or ref, "g": g, "s": f"FAST {file}",
+                    "k": guess_cats(f"{attr(inf, 'group-title') or ''} {name}"),
+                    "l": attr(inf, "tvg-logo")})
+    return out
+
+
+def fast():
+    out = []
+    with cf.ThreadPoolExecutor(max_workers=8) as ex:
+        for (file, _, _), res in zip(FAST_LISTS, ex.map(lambda x: _safe(fast_list, *x), FAST_LISTS)):
+            print(f"  FAST {file}: {len(res)}")
+            out += res
+    return out
+
+
+def _safe(fn, *a):
+    try:
+        return fn(*a)
+    except Exception as e:
+        print(f"  {a[0]} failed: {e}")
+        return []
+
+
 def stream_path(url):
     """Host + path, lower-case host, no trailing slash, no default port."""
     try:
@@ -233,7 +318,8 @@ def check(ch):
 def main():
     countries, seen, cands = {}, set(), []
     for name, fn in (("iptv-org", lambda: iptv_org(countries)), ("Free-TV", free_tv),
-                     ("Famelack", famelack), ("FreetuxTV", freetuxtv)):
+                     ("Famelack", famelack), ("FreetuxTV", freetuxtv),
+                     ("FAST", fast)):
         try:
             items = fn()
         except Exception as e:  # keep going with the other source

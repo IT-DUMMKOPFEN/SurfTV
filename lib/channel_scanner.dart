@@ -20,6 +20,31 @@ class Sources {
       'https://database.freetuxtv.net/WebStream/index'
       '?WebStreamSearchForm%5BType%5D=1&WebStreamSearchForm%5BStatus%5D=2'
       '${page > 1 ? '&WebStream_page=$page' : ''}';
+
+  /// Free ad-supported TV (FAST) of smart-TV makers and streaming services,
+  /// collected by apsattv.com: LG Channels and Samsung TV Plus per country,
+  /// Xumo, TCL, Vizio, Tablo, Local Now, Distro TV, Vidaa.
+  static const fastBase = 'https://www.apsattv.com';
+
+  /// (file, country, geo-blocked outside that country)
+  static const fastLists = <(String, String?, bool)>[
+    ('arlg', 'AR', false), ('atlg', 'AT', false), ('aulg', 'AU', false),
+    ('belg', 'BE', false), ('brlg', 'BR', false), ('calg', 'CA', false),
+    ('chlg', 'CH', false), ('cllg', 'CL', false), ('colg', 'CO', false),
+    ('delg', 'DE', false), ('dklg', 'DK', false), ('eslg', 'ES', false),
+    ('filg', 'FI', false), ('frlg', 'FR', false), ('gblg', 'UK', false),
+    ('ielg', 'IE', false), ('inlg', 'IN', false), ('itlg', 'IT', false),
+    ('jplg', 'JP', false), ('krlg', 'KR', false), ('lulg', 'LU', false),
+    ('mxlg', 'MX', false), ('nllg', 'NL', false), ('nolg', 'NO', false),
+    ('nzlg', 'NZ', false), ('pelg', 'PE', false), ('ptlg', 'PT', false),
+    ('sglg', 'SG', false), ('selg', 'SE', false), ('uslg', 'US', true),
+    ('ssungph', 'PH', false), ('ssungth', 'TH', false),
+    ('ssungsg', 'SG', false), ('ssungnz', 'NZ', false),
+    ('xumo', 'US', true), ('tclplus', 'US', true), ('vizio', 'US', true),
+    ('tablo', 'US', true), ('localnow', 'US', true), ('distro', 'US', true),
+    // Several countries: the country is in the name, e.g. "... (GB)".
+    ('vidaa', null, false),
+  ];
 }
 
 /// Categories SlaxxTV offers as filters (iptv-org category ids).
@@ -274,6 +299,27 @@ class ChannelScanner {
       sourcesOk++;
     } catch (_) {
       // Ignore.
+    }
+
+    // ---- 5. FAST channels (LG Channels, Samsung TV Plus, Xumo, ...) ----
+    if (!_cancelled) {
+      onProgress(const ScanProgress(
+          message: 'Downloading FAST lists (LG, Samsung TV Plus, Xumo, ...)...'));
+      var fastOk = 0;
+      final lists = await Future.wait([
+        for (final (file, cc, geo) in Sources.fastLists)
+          _getText('${Sources.fastBase}/$file.m3u')
+              .then((text) => parseFastM3u(text,
+                  country: cc, geo: geo, source: 'FAST $file'))
+              .catchError((_) => <Channel>[]),
+      ]);
+      for (final l in lists) {
+        if (l.isNotEmpty) fastOk++;
+        for (final c in l) {
+          if (seenUrls.add(c.url)) candidates.add(c);
+        }
+      }
+      if (fastOk > 0) sourcesOk++;
     }
 
     if (sourcesOk == 0) {
@@ -672,6 +718,93 @@ class ChannelScanner {
       .replaceAll('&gt;', '>')
       .replaceAll('&quot;', '"')
       .replaceAll('&#039;', "'");
+
+  /// FAST playlist (apsattv.com style). [country] = country of the whole
+  /// list, otherwise taken from "(XX)" at the end of the name.
+  static List<Channel> parseFastM3u(String text,
+      {String? country, bool geo = false, String source = 'FAST'}) {
+    final out = <Channel>[];
+    String? info;
+    String? ua;
+    String? ref;
+    for (final raw in const LineSplitter().convert(text)) {
+      final line = raw.trim();
+      if (line.startsWith('#EXTINF')) {
+        info = line;
+        ua = null;
+        ref = null;
+        continue;
+      }
+      if (line.startsWith('#EXTVLCOPT:http-user-agent=')) {
+        ua = line.substring(27).trim();
+        continue;
+      }
+      if (line.startsWith('#EXTVLCOPT:http-referrer=')) {
+        ref = line.substring(25).trim();
+        continue;
+      }
+      if (line.isEmpty || line.startsWith('#') || info == null) continue;
+      final inf = info;
+      info = null;
+      final url = line;
+      if (!url.startsWith('http')) continue;
+      if (url.toLowerCase().contains('.mpd')) continue; // DASH (DRM)
+      final q = inf.lastIndexOf('",');
+      var name =
+          q >= 0 ? inf.substring(q + 2) : inf.substring(inf.lastIndexOf(',') + 1);
+      name = name.trim();
+      final low = name.toLowerCase();
+      if (low.contains('no longer available') || low.contains('is closed')) {
+        continue;
+      }
+      // "106 JOURNY Español" -> "JOURNY Español" (channel numbers).
+      name = name.replaceFirst(RegExp(r'^\d{3,5}\s+'), '');
+      var isGeo = geo;
+      if (RegExp(r'\(geo\)', caseSensitive: false).hasMatch(name)) {
+        isGeo = true;
+        name = name.replaceAll(RegExp(r'\s*\(geo\)', caseSensitive: false), '');
+      }
+      var cc = country;
+      final m = RegExp(r'\s*\(([A-Z]{2})\)\s*$').firstMatch(name);
+      if (m != null) {
+        cc ??= m.group(1);
+        name = name.substring(0, m.start);
+      }
+      if (cc == 'GB') cc = 'UK';
+      if (cc == null || cc == 'EU') cc = 'XX';
+      name = name.trim();
+      if (name.isEmpty) name = _attr(inf, 'tvg-name') ?? 'Unknown';
+      final group = _attr(inf, 'group-title') ?? '';
+      out.add(Channel(
+        name: name,
+        countryCode: cc,
+        url: url,
+        userAgent: _attr(inf, 'http-user-agent') ?? ua,
+        referrer: _attr(inf, 'http-referrer') ?? ref,
+        geoBlocked: isGeo,
+        source: source,
+        categories: guessCategories('$group $name'),
+        logo: _attr(inf, 'tvg-logo'),
+      ));
+    }
+    return out;
+  }
+
+  /// Categories from words in group title / name (lists without categories).
+  static List<String> guessCategories(String text) {
+    final t = text.toLowerCase();
+    bool any(List<String> w) => w.any(t.contains);
+    return [
+      if (any(['movie', 'film', 'cinema', 'kino', 'cine', 'action', 'western',
+          'thriller', 'horror'])) 'movies',
+      if (any(['series', 'serien', 'drama', 'sitcom', 'tv shows', 'comedy'])) 'series',
+      if (any(['docu', 'doku', 'history', 'nature', 'science', 'wildlife',
+          'travel', 'discovery'])) 'documentary',
+      if (any(['news', 'nachrichten', 'noticias', 'info'])) 'news',
+      if (any(['music', 'musik', 'música', 'hits', 'mtv', 'radio', 'jazz',
+          'concert'])) 'music',
+    ];
+  }
 
   static String? _attr(String info, String key) {
     final m = RegExp('$key="([^"]*)"').firstMatch(info);

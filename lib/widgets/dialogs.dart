@@ -32,8 +32,9 @@ Future<void> showInfo(BuildContext context, {VoidCallback? onUpdate}) {
             const SizedBox(height: 14),
             const Text(
               'Free internet TV from all over the world.\n\n'
-              'Channel lists: iptv-org, Free-TV, Famelack and the FreetuxTV '
-              'database. SlaxxTV only plays streams '
+              'Channel lists: iptv-org, Free-TV, Famelack, the FreetuxTV '
+              'database and FAST lists (LG Channels, Samsung TV Plus, Xumo '
+              'and more, via apsattv.com). SlaxxTV only plays streams '
               'that are publicly available on the internet. The "VPN" hint '
               'means the broadcaster probably limits the stream to its own '
               'country.',
@@ -172,8 +173,12 @@ Future<void> showHelp(BuildContext context) {
                   'geo-blocked. You need a VPN into the country of the '
                   'channel. Use the filter All / No VPN / VPN only.'),
               h('Update and Test'),
-              p('Channel sources: iptv-org, Free-TV, Famelack and the '
-                  'FreetuxTV database (WebTV, status working).'),
+              p('Channel sources: iptv-org, Free-TV, Famelack, the '
+                  'FreetuxTV database (WebTV, status working) and FAST lists '
+                  'of smart-TV makers (LG Channels and Samsung TV Plus per '
+                  'country, Xumo, TCL, Vizio, Tablo, Local Now, Distro TV, '
+                  'Vidaa - via apsattv.com). Most US FAST channels only play '
+                  'in the USA (VPN).'),
               p('Update downloads the newest channel lists and builds the '
                   'complete channel list again (all channels, not tested). '
                   'Test checks the channels in your list and removes streams '
