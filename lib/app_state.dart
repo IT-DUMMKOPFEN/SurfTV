@@ -12,6 +12,7 @@ import 'package:window_manager/window_manager.dart';
 import 'channel_scanner.dart';
 import 'epg.dart';
 import 'models.dart';
+import 'screen_awake.dart';
 import 'storage.dart';
 import 'stream_proxy.dart';
 
@@ -56,6 +57,9 @@ class AppState extends ChangeNotifier {
     _subs.add(StreamProxy.instance.onBreak.listen((_) => _onStreamBreak()));
     // Video tracks (qualities) of the running stream.
     _subs.add(player.stream.tracks.listen((_) => _refreshQualities()));
+    // No screensaver / display sleep while a channel plays.
+    _subs.add(player.stream.playing
+        .listen((p) => ScreenAwake.instance.set(p && !_shutDown)));
     _stallTimer = Timer.periodic(const Duration(seconds: 2), (_) => _checkStall());
     _subs.addAll([
       player.stream.buffering.listen((b) {
@@ -613,6 +617,7 @@ class AppState extends ChangeNotifier {
     _scanner?.cancel();
     _myChecker?.cancel();
     _autoCheckTimer?.cancel();
+    unawaited(ScreenAwake.instance.set(false));
     for (final s in _subs) {
       await s.cancel();
     }

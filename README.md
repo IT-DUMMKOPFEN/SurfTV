@@ -54,6 +54,7 @@ Every push to `main` is built by GitHub Actions (see the *Actions* tab).
 - VPN hint: channels marked *geo-blocked* in the lists, or that answered "access denied" during the search
 - VPN filter: **All / No VPN / VPN only**
 - **Check My Channels**: once a day after the start (switchable in the settings) or with **Check** on the My Channels page – favorites that do not answer are reported and can be removed or marked as problem (orange **!**)
+- **No screensaver while watching**: the screen stays on while a channel plays (Windows, macOS, Android; Linux via screensaver/session manager D-Bus and screensaver reset)
 - **Hardware decoding** (settings, off by default): video decoded by the graphics chip
 - **Countries** (settings): click the flags of the countries shown in Discover and Categories – none selected = all
 - Categories: **Movies, Series, Docu, News, Music** – all countries with their channels of that kind

@@ -117,6 +117,10 @@ class _TvScreenState extends State<TvScreen> {
                     controls: NoVideoControls,
                     fit: BoxFit.contain,
                     fill: Colors.black,
+                    // The screen is kept on by ScreenAwake (app_state),
+                    // not per picture - several pictures (big / small TV)
+                    // would switch it off when one of them closes.
+                    wakelock: false,
                   ),
                   if (c == null || !s.firstFrameSeen) _startPicture(s),
                   if (c != null &&
